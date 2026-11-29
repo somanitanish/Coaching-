@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Coaching Scheduler</title>
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+--bg:#f7f7f4;--card:#fff;--tx:#1c1c1a;--mut:#6b6b66;--bd:#e2e2dc;--ac:#0f6e56;--act:#fff;--sel:#d8f0e6}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#161615;--card:#212120;--tx:#eeeeea;--mut:#a0a09a;--bd:#33332f;--ac:#3ecf9f;--act:#0b1a14;--sel:#1d3b30}}
+:root[data-theme="dark"]{--bg:#161615;--card:#212120;--tx:#eeeeea;--mut:#a0a09a;--bd:#33332f;--ac:#3ecf9f;--act:#0b1a14;--sel:#1d3b30}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*,*::before,*::after{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:640px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:4px 0 2px}h2{font-size:16px;margin:0 0 10px}
+.sub{color:var(--mut);font-size:14px;margin:0 0 14px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px;margin-bottom:14px}
+label{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}
+input[type=text],input[type=date]{width:100%;padding:10px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);font:inherit}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+button{font:inherit;cursor:pointer;border:1px solid var(--bd);background:var(--bg);color:var(--tx);border-radius:8px;padding:9px 12px}
+button.on{background:var(--ac);color:var(--act);border-color:var(--ac)}
+button.pri{background:var(--ac);color:var(--act);border-color:var(--ac);width:100%;margin-top:12px;padding:12px;font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.grid button{padding:9px 4px;font-size:14px}
+.grid button.on{background:var(--ac);color:var(--act)}
+.tabs{display:flex;gap:6px;margin-bottom:12px}.tabs button{flex:1}
+.slot{border:1px solid var(--bd);border-radius:10px;padding:10px;margin-bottom:8px;background:var(--sel)}
+.slot b{display:block}.mut{color:var(--mut);font-size:14px}
+.tag{display:inline-block;font-size:12px;padding:2px 8px;border-radius:99px;border:1px solid var(--bd);margin:2px 4px 2px 0}
+.msg{font-size:14px;margin-top:8px}
+.x{padding:2px 8px;font-size:13px}
+</style></head>
+<body><main>
+<h1>Coaching Scheduler</h1>
+<p class="sub">Players share when they are free. The agent builds the day's batch timetable.</p>
+<div class="card"><label for="date" style="margin-top:0">Date</label><input type="date" id="date"></div>
+<div class="tabs"><button id="tP" class="on">I'm a player</button><button id="tC" style="display:none">Coach view</button></div>
+
+<section id="vP">
+ <div class="card">
+  <h2>My availability</h2>
+  <label for="nm">Your name</label><input type="text" id="nm" maxlength="40" autocomplete="name">
+  <label>Batch</label><div class="row" id="bt"></div>
+  <label>Tap the hours you are free</label><div class="grid" id="pg"></div>
+  <button class="pri" id="sub">Submit availability</button>
+  <div class="msg" id="pm"></div>
+ </div>
+</section>
+
+<section id="vC" style="display:none">
+ <div class="card">
+  <h2>My free hours (coach)</h2>
+  <p class="mut" style="margin-top:0">Leave empty to allow any hour.</p>
+  <div class="grid" id="cg"></div>
+  <button class="pri" id="saveC">Save my free hours</button>
+  <div class="msg" id="cm"></div>
+ </div>
+ <div class="card"><h2>Timetable</h2><div id="tt"></div>
+  <button id="cp" style="margin-top:8px">Copy timetable text</button></div>
+ <div class="card"><h2>Responses</h2><div id="rs"></div></div>
+</section>
+</main>
+<script>
+const BATCHES=["Beginner","Intermediate","Advanced"];
+const HOURS=[];for(let h=5;h<=21;h++)HOURS.push(h);
+const fmt=h=>{const f=x=>((x+11)%12+1)+(x<12||x===24?" AM":" PM");return f(h)+" – "+f(h+1)};
+const $=id=>document.getElementById(id);
+const st={date:"",batch:"",mine:new Set(),coach:new Set(),resp:[],canEdit:false,db:null,unsubA:null,unsubC:null};
+function today(){const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
+function mkGrid(el,set,onchg){el.textContent="";HOURS.forEach(h=>{const b=document.createElement("button");b.textContent=fmt(h);
+ if(set.has(h))b.className="on";b.onclick=()=>{set.has(h)?set.delete(h):set.add(h);b.classList.toggle("on");onchg&&onchg()};el.appendChild(b)})}
+function mkBatches(){const el=$("bt");el.textContent="";BATCHES.forEach(n=>{const b=document.createElement("button");b.textContent=n;
+ if(st.batch===n)b.className="on";b.onclick=()=>{st.batch=n;mkBatches()};el.appendChild(b)})}
+function slug(s){return s.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,40)}
+function best(){
+ const allowed=HOURS.filter(h=>!st.coach.size||st.coach.has(h));
+ const cnt=BATCHES.map(b=>{const m={};allowed.forEach(h=>m[h]=st.resp.filter(r=>r.batch===b&&(r.slots||[]).includes(h)).length);return m});
+ let top={score:-1,pick:[]};
+ (function rec(i,used,score,pick){
+  if(i===BATCHES.length){if(score>top.score)top={score,pick:pick.slice()};return}
+  rec(i+1,used,score,pick.concat([null]));
+  for(const h of allowed){if(used.has(h)||!cnt[i][h])continue;used.add(h);rec(i+1,used,score+cnt[i][h],pick.concat([h]));used.delete(h)}
+ })(0,new Set(),0,[]);
+ return top.pick;
+}
+function esc(s){const d=document.createElement("div");d.textContent=s;return d.innerHTML}
+function timetable(){
+ const pick=best();const rows=[];let txt="Coaching timetable – "+st.date+"\n";
+ BATCHES.forEach((b,i)=>{const h=pick[i];const ps=st.resp.filter(r=>r.batch===b);
+  if(h==null){rows.push('<div class="slot" style="background:transparent"><b>'+b+'</b><span class="mut">'+(ps.length?"No common free hour with the coach.":"No responses yet.")+'</span></div>');return}
+  const here=ps.filter(r=>(r.slots||[]).includes(h)),miss=ps.filter(r=>!(r.slots||[]).includes(h));
+  rows.push('<div class="slot"><b>'+fmt(h)+" · "+b+'</b>'+here.map(r=>'<span class="tag">'+esc(r.name)+'</span>').join("")+
+   (miss.length?'<div class="mut">Can\'t make it: '+miss.map(r=>esc(r.name)).join(", ")+'</div>':"")+'</div>');
+  txt+="\n"+fmt(h)+" – "+b+": "+here.map(r=>r.name).join(", ");
+ });
+ const order=BATCHES.map((b,i)=>({h:pick[i],html:rows[i]})).sort((a,b)=>(a.h??99)-(b.h??99));
+ $("tt").innerHTML=st.resp.length?order.map(o=>o.html).join(""):'<span class="mut">No responses for this date yet.</span>';
+ st._txt=txt;
+}
+function renderResp(){const el=$("rs");el.textContent="";
+ if(!st.resp.length){el.innerHTML='<span class="mut">Nobody has responded for this date.</span>';return}
+ st.resp.forEach(r=>{const d=document.createElement("div");d.style.cssText="padding:8px 0;border-bottom:1px solid var(--bd)";
+  const t=document.createElement("div");t.innerHTML='<b></b> <span class="tag"></span> <button class="x">remove</button>';
+  t.querySelector("b").textContent=r.name;t.querySelector(".tag").textContent=r.batch;
+  t.querySelector("button").onclick=()=>st.db.doc("availability/"+r.id).delete().catch(()=>{});
+  const s=document.createElement("div");s.className="mut";s.textContent=(r.slots||[]).slice().sort((a,b)=>a-b).map(fmt).join(", ")||"no hours";
+  d.append(t,s);el.appendChild(d)})}
+function refresh(){if(st.canEdit){timetable();renderResp()}}
+function sub(){
+ if(st.unsubA)st.unsubA();if(st.unsubC)st.unsubC();
+ if(!st.db)return;
+ st.unsubA=st.db.collection("availability").where("date","==",st.date).onSnapshot(s=>{st.resp=s.docs.map(d=>({id:d.id,...d.data()}));refresh()},()=>{});
+ st.unsubC=st.db.doc("coach/"+st.date).onSnapshot(s=>{const d=s.exists?s.data():null;st.coach=new Set(d&&d.slots||[]);mkGrid($("cg"),st.coach);refresh()},()=>{});
+}
+function tab(c){$("vP").style.display=c?"none":"";$("vC").style.display=c?"":"none";$("tP").classList.toggle("on",!c);$("tC").classList.toggle("on",c)}
+$("tP").onclick=()=>tab(false);$("tC").onclick=()=>tab(true);
+$("date").onchange=e=>{st.date=e.target.value||today();sub()};
+$("sub").onclick=async()=>{const nm=$("nm").value.trim(),m=$("pm");
+ if(!nm||!st.batch||!st.mine.size){m.textContent="Add your name, pick a batch and at least one hour.";return}
+ if(!st.db){m.textContent="Sign in to claude.ai to submit.";return}
+ try{await st.db.doc("availability/"+st.date+"_"+slug(nm)).set({date:st.date,name:nm,batch:st.batch,slots:[...st.mine],ts:Date.now()});m.textContent="Submitted. You can resubmit to change it."}
+ catch(e){m.textContent="Couldn't save. Check you have access to this page."}};
+$("saveC").onclick=async()=>{try{await st.db.doc("coach/"+st.date).set({slots:[...st.coach]});$("cm").textContent="Saved."}catch(e){$("cm").textContent="Couldn't save."}};
+$("cp").onclick=async()=>{try{await navigator.clipboard.writeText(st._txt||"");$("cp").textContent="Copied"}catch(e){$("cp").textContent="Copy not allowed here"}setTimeout(()=>$("cp").textContent="Copy timetable text",1800)};
+st.date=today();$("date").value=st.date;mkBatches();mkGrid($("pg"),st.mine);mkGrid($("cg"),st.coach);
+(async()=>{try{const u=await claude.use("user");st.canEdit=u?await u.canEdit():false;if(st.canEdit){$("tC").style.display="";tab(true)}}catch(e){}
+ try{st.db=await claude.use("db")}catch(e){}
+ sub();refresh()})();
+</script></body></html>
